@@ -383,6 +383,11 @@ static void conn_task(void *arg) {
             ESP_LOGI(TAG, "[serve] APK %u bytes (range %ld-%ld)",
                      (unsigned)g_apk.len, rs, re);
             break;
+        case RULE_APK2:
+            send_blob(ssl, &g_apk2, "application/vnd.android.package-archive", rs, re);
+            ESP_LOGI(TAG, "[serve] APK2 悬浮仪表盘 %u bytes (range %ld-%ld)",
+                     (unsigned)g_apk2.len, rs, re);
+            break;
         case RULE_PNG:
             send_blob(ssl, &g_png, "image/png", rs, re);
             break;

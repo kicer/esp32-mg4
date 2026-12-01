@@ -16,7 +16,8 @@ typedef enum {
     RULE_BANNER,
     RULE_RECOMMEND,
     RULE_ORDINARY,
-    RULE_APK,
+    RULE_APK,      // MG4 无线ADB
+    RULE_APK2,     // 悬浮仪表盘
     RULE_PNG,
 } rule_id_t;
 
@@ -26,6 +27,8 @@ extern blob_t g_banner;
 extern blob_t g_recommend;
 extern blob_t g_ordinary;
 extern blob_t g_apk;
+extern blob_t g_apk2;
+extern blob_t g_detail2_tpl;
 extern blob_t g_png;
 
 void rules_init(void);

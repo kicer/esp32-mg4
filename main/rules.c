@@ -1,5 +1,8 @@
 #include "rules.h"
 
+// 第二个应用（悬浮仪表盘）的 appId，与列表 JSON 里那条 AppItem 对应
+#define OVDASH_APPID "appVersion_9900000000000138"
+
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -35,6 +38,8 @@ blob_t g_banner;
 blob_t g_recommend;
 blob_t g_ordinary;
 blob_t g_apk;
+blob_t g_apk2;
+blob_t g_detail2_tpl;
 blob_t g_png;
 
 // 指针型资源地址是链接期常量，可以直接静态初始化
@@ -89,6 +94,10 @@ rule_id_t rules_match_path(const char *path) {
     if (strncmp(path, "/ecology/", 9) == 0) {
         size_t n = strlen(path);
         if (n > 4 && strcasecmp(path + n - 4, ".apk") == 0) {
+            // 悬浮仪表盘的 APK 用固定 ecofile id 区分
+            if (strstr(path, "9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d") != NULL) {
+                return RULE_APK2;
+            }
             return RULE_APK;
         }
         if (n > 4 && strcasecmp(path + n - 4, ".png") == 0) {
@@ -99,9 +108,14 @@ rule_id_t rules_match_path(const char *path) {
 }
 
 int rules_build_detail(const char *appid, const char *vin, char *out, size_t outsz) {
+    // 第二个应用（悬浮仪表盘）用自己的模板
+    const blob_t *tpl = &g_detail_tpl;
+    if (appid && strcmp(appid, OVDASH_APPID) == 0) {
+        tpl = &g_detail2_tpl;
+    }
     // 模板里已埋了 "appId":"__APPID__","vin":"__VIN__"，逐段替换
-    const char *p = (const char *)g_detail_tpl.data;
-    const char *end = p + g_detail_tpl.len;
+    const char *p = (const char *)tpl->data;
+    const char *end = p + tpl->len;
     char *w = out;
     char *stop = out + outsz - 1;
 
@@ -154,4 +168,8 @@ int rules_json_get_str(const char *json, const char *key, char *out, size_t outs
     memcpy(out, p, n);
     out[n] = 0;
     return 0;
+}
+
+int rules_app_index(const char *appid) {
+    return (appid && strcmp(appid, OVDASH_APPID) == 0) ? 1 : 0;
 }
