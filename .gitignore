@@ -6,3 +6,4 @@ dependencies.lock
 selftest-report.txt
 dist/
 logs/
+.DS_Store

@@ -16,7 +16,7 @@ typedef enum {
     RULE_BANNER,
     RULE_RECOMMEND,
     RULE_ORDINARY,
-    RULE_APK,      // MG4 无线ADB
+    RULE_APK,      // 德赛无线ADB
     RULE_APK2,     // 悬浮仪表盘
     RULE_PNG,
 } rule_id_t;
