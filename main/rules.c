@@ -1,3 +1,4 @@
+#include "esp_log.h"
 #include "rules.h"
 
 // 第二个应用（悬浮仪表盘）的 appId，与列表 JSON 里那条 AppItem 对应
@@ -9,6 +10,10 @@
 
 // EMBED_FILES / EMBED_TXTFILES 生成在 assets/xxx 下的符号
 extern const uint8_t _binary_mg4_adb_apk_start[] asm("_binary_mg4_adb_apk_start");
+extern const uint8_t _binary_ovdash_apk_start[] asm("_binary_ovdash_apk_start");
+extern const uint8_t _binary_ovdash_apk_end[] asm("_binary_ovdash_apk_end");
+extern const uint8_t _binary_detail2_json_start[] asm("_binary_detail2_json_start");
+extern const uint8_t _binary_detail2_json_end[] asm("_binary_detail2_json_end");
 extern const uint8_t _binary_mg4_adb_apk_end[] asm("_binary_mg4_adb_apk_end");
 extern const uint8_t _binary_placeholder_png_start[] asm("_binary_placeholder_png_start");
 extern const uint8_t _binary_placeholder_png_end[] asm("_binary_placeholder_png_end");
@@ -52,7 +57,15 @@ void rules_init(void) {
     SET_BLOB_TXT(g_recommend, _binary_recommend_json_start, _binary_recommend_json_end);
     SET_BLOB_TXT(g_ordinary, _binary_ordinary_json_start, _binary_ordinary_json_end);
     SET_BLOB(g_apk, _binary_mg4_adb_apk_start, _binary_mg4_adb_apk_end);
+    SET_BLOB(g_apk2, _binary_ovdash_apk_start, _binary_ovdash_apk_end);
+    SET_BLOB_TXT(g_detail2_tpl, _binary_detail2_json_start, _binary_detail2_json_end);
     SET_BLOB(g_png, _binary_placeholder_png_start, _binary_placeholder_png_end);
+
+    // 启动时打出来，任一长度为 0 就说明 EMBED 没接上
+    ESP_LOGI("rules", "资源: mg4-adb=%u ovdash=%u detail=%u detail2=%u png=%u",
+             (unsigned)g_apk.len, (unsigned)g_apk2.len,
+             (unsigned)g_detail_tpl.len, (unsigned)g_detail2_tpl.len,
+             (unsigned)g_png.len);
 }
 
 // 需要劫持 / 本地响应的域名
