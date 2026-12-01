@@ -17,6 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Touch assets
+        # ESP-IDF 的 EMBED_* 按 mtime 判断要不要重新生成 .bin，
+        # git checkout 出来的 mtime 统一，改了内容也可能被跳过
+        run: touch main/assets/*
+
       - name: Build (ESP-IDF v5.2, esp32s3)
         uses: espressif/esp-idf-ci-action@v1
         with:
