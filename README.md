@@ -24,7 +24,7 @@ MG4 车机的应用商店在下载应用时，请求改由一块 ESP32-S3 本地
 **esp32-mg4-full.bin**（约 1.4MB，单文件镜像）
 
 ```
-https://git.foresh.com/kicer/esp32-mg4/releases/download/v0.12/esp32-mg4-full.bin
+https://git.foresh.com/kicer/esp32-mg4/releases/download/v0.15/esp32-mg4-full.bin
 ```
 
 完整发布页：https://git.foresh.com/kicer/esp32-mg4/releases

@@ -122,6 +122,40 @@ idf.py build
 python3 tools/merge_bins.py build
 ```
 
+### 发布到 Gitea
+
+GitHub 出的 release 国内访问常需代理，所以同一份产物也在自建 Gitea 上发一份。
+
+```bash
+# 1) 先把 GitHub release 里的产物抓到本地 dist/
+cd dist
+BASE=https://github.com/kicer/esp32-mg4/releases/download/v0.15
+for f in esp32-mg4-full.bin bootloader.bin partition-table.bin esp32-mg4.bin SHA256SUMS; do
+    curl -sL --proxy socks5h://127.0.0.1:8888 -o "$f" "$BASE/$f"
+done
+shasum -a 256 -c SHA256SUMS    # 必须全 OK
+
+# 2) 发布（同 tag 的 release 已存在会复用，已有附件会跳过）
+cd ..
+GITEA_PASS='<密码>' bash tools/release-gitea.sh v0.15
+```
+
+脚本做的事：
+
+- 走 Gitea 的 release 接口：`POST /repos/{owner}/{repo}/releases/{id}/assets`
+- 先查同 tag 的 release，没有就创建
+- 上传 `dist/` 下所有 `*.bin` 与 `SHA256SUMS`
+- **Gitea 不检查附件重名**，重复上传会得到两份，所以脚本会先列出已有附件再跳过
+
+发布后的对外地址：
+
+```
+发布页  https://git.foresh.com/kicer/esp32-mg4/releases/tag/<tag>
+镜像    https://git.foresh.com/kicer/esp32-mg4/releases/download/<tag>/esp32-mg4-full.bin
+```
+
+**README 里的下载链接要跟着版本改**，这是最容易忘的一步。
+
 ## 六、烧录
 
 ```bash
