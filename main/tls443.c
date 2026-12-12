@@ -200,7 +200,12 @@ static void send_blob(mbedtls_ssl_context *ssl, const blob_t *b, const char *cty
 
 // 并发上限：无上行时后台应用会疯狂重试（实测峰值 20 连接/秒），
 // 每个连接一个 12KB 任务栈，不设闸会把内部 RAM 打光，商店的真请求反而建不了任务。
+// C3 只有 400KB SRAM 且无 PSRAM，并发降到 2；S3 有 PSRAM，保持 6
+#if CONFIG_IDF_TARGET_ESP32C3
+#define TLS_MAX_CONN 2
+#else
 #define TLS_MAX_CONN 6
+#endif
 static SemaphoreHandle_t s_slots = NULL;
 
 // ---------------------------------------------------------------- 单连接

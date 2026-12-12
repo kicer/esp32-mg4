@@ -50,11 +50,28 @@ jobs:
           python3 tools/merge_bins.py dist4
           mv dist4/esp32-mg4-full.bin dist4/esp32-mg4-full-4mb.bin
 
+
+      # ---------- ESP32-C3 版本（4MB Flash，无 PSRAM） ----------
+      - name: Build C3 variant
+        shell: bash
+        run: |
+          . "${IDF_PATH:-/opt/esp/idf}/export.sh" > /dev/null 2>&1
+          rm -rf build sdkconfig sdkconfig.old
+          idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.c3" set-target esp32c3
+          idf.py build
+          mkdir -p dist-c3
+          cp build/bootloader/bootloader.bin            dist-c3/
+          cp build/partition_table/partition-table.bin  dist-c3/
+          cp build/esp32-mg4.bin                        dist-c3/
+          python3 tools/merge_bins.py dist-c3
+          mv dist-c3/esp32-mg4-full.bin dist-c3/esp32-mg4-full-c3.bin
+
       - name: Checksums
         shell: bash
         run: |
           (cd dist  && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
-          (cd dist4 && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
+          (cd dist4  && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
+          (cd dist-c3 && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
 
       - name: Release
         uses: softprops/action-gh-release@v2
@@ -70,9 +87,11 @@ jobs:
             含两个变体：
             - esp32-mg4-full.bin      16MB Flash 板
             - esp32-mg4-full-4mb.bin  4MB Flash 板（N4R2，Quad PSRAM）
+            - esp32-mg4-full-c3.bin   ESP32-C3 板（4MB Flash，无 PSRAM）
           files: |
             dist/*
             dist4/*
+            dist-c3/*
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -81,3 +100,4 @@ jobs:
           path: |
             dist/
             dist4/
+            dist-c3/
