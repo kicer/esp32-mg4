@@ -99,11 +99,24 @@ V0.13 之前做过双应用版本，可参考 git 历史。
 
 ## 五、编译与发布
 
+**远程仓库**：
+
+```
+origin   git.foresh.com（日常推送，钩子同步到 GitHub）
+github   github.com（CI 宿主，钩子失效时应急直推）
+```
+
+CI 跑在 GitHub Actions 上，靠 Gitea 的钩子把提交和 tag 同步过去。钩子挂了的话
+CI 不会触发、也不会报错，这时手动 `git push github <ref>` 绕过。
+
 **只认 tag**。普通 push 不触发编译，避免浪费 CI。
 
 ```bash
-git tag -a v0.15 -m "说明"
-git push origin v0.15     # 或推 foresh，钩子会同步
+git tag -a v0.18 -m "说明"
+git push origin v0.18     # origin = Gitea，钩子自动同步到 GitHub 触发 CI
+
+# 应急：钩子失效时直接推 GitHub
+git push github v0.18
 ```
 
 CI（GitHub Actions）做的事：
