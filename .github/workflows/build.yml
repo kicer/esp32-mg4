@@ -24,7 +24,9 @@ jobs:
 
       # ---------- 16MB Flash 版本（当前主力板） ----------
       - name: Build 16MB variant
+        shell: bash
         run: |
+          . "${IDF_PATH:-/opt/esp/idf}/export.sh" > /dev/null 2>&1
           idf.py set-target esp32s3
           idf.py build
           mkdir -p dist
@@ -35,7 +37,9 @@ jobs:
 
       # ---------- 4MB Flash 版本（N4R2，Quad PSRAM） ----------
       - name: Build 4MB variant
+        shell: bash
         run: |
+          . "${IDF_PATH:-/opt/esp/idf}/export.sh" > /dev/null 2>&1
           rm -rf build sdkconfig sdkconfig.old
           idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.4mb" set-target esp32s3
           idf.py build
@@ -47,6 +51,7 @@ jobs:
           mv dist4/esp32-mg4-full.bin dist4/esp32-mg4-full-4mb.bin
 
       - name: Checksums
+        shell: bash
         run: |
           (cd dist  && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
           (cd dist4 && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
