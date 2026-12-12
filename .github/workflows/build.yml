@@ -1,19 +1,19 @@
 name: build
 
-# 只有打 tag（v*）才编译并出 release；普通 push 不浪费 CI 额度
+# 只有打 tag（v*）才编译；普通 push 不消耗 CI 额度
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
 
-# 建 release 需要写权限
 permissions:
   contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    container: espressif/idf:v5.2
     steps:
       - uses: actions/checkout@v4
 
@@ -22,34 +22,36 @@ jobs:
         # git checkout 出来的 mtime 统一，改了内容也可能被跳过
         run: touch main/assets/*
 
-      - name: Build (ESP-IDF v5.2, esp32s3)
-        uses: espressif/esp-idf-ci-action@v1
-        with:
-          esp_idf_version: v5.2
-          target: esp32s3
-          path: '.'
-
-      - name: Collect firmware
+      # ---------- 16MB Flash 版本（当前主力板） ----------
+      - name: Build 16MB variant
         run: |
+          idf.py set-target esp32s3
+          idf.py build
           mkdir -p dist
-          cp build/bootloader/bootloader.bin        dist/bootloader.bin
-          cp build/partition_table/partition-table.bin dist/partition-table.bin
-          cp build/esp32-mg4.bin                     dist/esp32-mg4.bin
-          echo "=== 产物 ===" && ls -l dist
+          cp build/bootloader/bootloader.bin            dist/
+          cp build/partition_table/partition-table.bin  dist/
+          cp build/esp32-mg4.bin                        dist/
+          python3 tools/merge_bins.py dist
 
-      - name: Merge to single image
-        run: python3 tools/merge_bins.py dist
+      # ---------- 4MB Flash 版本（N4R2，Quad PSRAM） ----------
+      - name: Build 4MB variant
+        run: |
+          rm -rf build sdkconfig sdkconfig.old
+          idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.4mb" set-target esp32s3
+          idf.py build
+          mkdir -p dist4
+          cp build/bootloader/bootloader.bin            dist4/
+          cp build/partition_table/partition-table.bin  dist4/
+          cp build/esp32-mg4.bin                        dist4/
+          python3 tools/merge_bins.py dist4
+          mv dist4/esp32-mg4-full.bin dist4/esp32-mg4-full-4mb.bin
 
       - name: Checksums
-        run: cd dist && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS
+        run: |
+          (cd dist  && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
+          (cd dist4 && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
 
-      - name: Size report
-        if: success()
-        run: ls -l dist && sha256sum -c dist/SHA256SUMS --ignore-missing 2>/dev/null || true
-
-      # 产物公开可下载：releases/download/build-N/<file>
       - name: Release
-        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
@@ -57,16 +59,20 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            commit: `${{ github.sha }}`
-            run: #${{ github.run_number }}
-            目标: ESP32-S3, flash 8MB, Octal PSRAM
-          files: dist/*
+            commit: ${{ github.sha }}
+            run: ${{ github.run_number }}
+
+            含两个变体：
+            - esp32-mg4-full.bin      16MB Flash 板
+            - esp32-mg4-full-4mb.bin  4MB Flash 板（N4R2，Quad PSRAM）
+          files: |
+            dist/*
+            dist4/*
 
       - name: Upload artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: esp32-mg4-firmware
-          path: dist/
-          if-no-files-found: warn
-          retention-days: 14
+          name: firmware
+          path: |
+            dist/
+            dist4/
