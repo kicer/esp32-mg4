@@ -154,7 +154,32 @@ GITEA_PASS='<密码>' bash tools/release-gitea.sh v0.15
 镜像    https://git.foresh.com/kicer/esp32-mg4/releases/download/<tag>/esp32-mg4-full.bin
 ```
 
-**README 里的下载链接要跟着版本改**，这是最容易忘的一步。
+**README 里的下载链接要跟着版本改**，这是最容易忘的一步。同时固件体积描述（「约 1.xMB」）也要跟着改。
+
+### 写 release 描述
+
+GitHub 那边的 release 是 CI 自动建的，body 里只有 commit 号。Gitea 这边手动发，
+建议把本版改了什么写清楚，否则过几个月回看只能翻 commit。
+
+用 API 补写：
+
+```bash
+curl -u 'user:pass' -X PATCH \
+  -H 'Content-Type: application/json' \
+  -d '{"body":"本版改动：..."}' \
+  https://git.foresh.com/api/v1/repos/kicer/esp32-mg4/releases/<release_id>
+```
+
+### 固件体积参考
+
+| 内容 | 体积 |
+|---|---|
+| 只有悬浮仪表盘（当前） | ≈ 1.06 MB |
+| 加德赛无线ADB 时的版本 | ≈ 1.58 MB |
+| 每个额外 APK 的增量 | ≈ 该 APK 的原始字节数（APK 本身已是 zip，再压缩几乎无收益） |
+
+体积变化是判断「资源有没有真编进去」的最快信号：改完 APK 但镜像大小纹丝不动，
+基本就是 EMBED 没生效或者被 gc-sections 丢了。
 
 ## 六、烧录
 
