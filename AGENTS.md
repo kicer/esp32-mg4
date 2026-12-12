@@ -1,0 +1,225 @@
+# AGENTS.md
+
+给接手这个项目的人（或 AI）看的说明。目标是：读完能独立改数据、编译、烧录、排查。
+
+---
+
+## 一、这个项目是什么
+
+一块 ESP32-S3 当 Wi-Fi 热点。MG4 车机连上后，应用商店的所有请求由 ESP32 本地应答，
+从而把指定的 APK 装进车机。**全程不需要互联网**，ESP32 也不替车机转发任何流量。
+
+当前上架的应用只有一个：**悬浮仪表盘**（`ov.dash`）。
+
+## 二、架构
+
+```
+车机 ──Wi-Fi──> ESP32 (192.168.2.1)
+                  │
+                  ├─ UDP 53   劫持 4 个商店域名 → 本机，其余 NXDOMAIN
+                  ├─ TCP 80   任何请求回 204（车机联网探测）
+                  └─ TCP 443  读 ClientHello 取 SNI
+                                ├─ 命中商店域名 → 本地应答
+                                └─ 未命中 → 立即关闭（不做 TLS 握手）
+```
+
+四个业务接口全部本地应答，数据来自 `main/assets/` 里嵌入的 JSON：
+
+```
+POST /eco/ippf/appMarket/vehicle/banner/list
+POST /eco/ippf/appMarket/vehicle/category/recommend/list
+POST /eco/ippf/appMarket/vehicle/category/ordinary/list
+POST /eco/ippf/appMarket/vehicle/app/detail       ← appId/vin 从请求体动态回填
+GET  /ecology/*.apk                               ← 本地 APK，支持 Range/206
+GET  /ecology/*.png                               ← 1×1 占位图
+```
+
+## 三、目录与职责
+
+```
+main/
+├── main.c         SoftAP 起在 192.168.2.1，按序启动各服务，调用 rules_init()
+├── dns_server.c   UDP 53，劫持表见 rules.c 的 k_hosts 与 dns_server.c 的 HIJACK
+├── http80.c       TCP 80，读取后一律回 204
+├── tls443.c       TCP 443：peek SNI → 分流 → TLS 握手 → 解析 HTTP → 应答
+├── rules.c        域名匹配、路径匹配、资源 blob、detail 模板替换
+├── rules.h        枚举 RULE_*、blob_t、对外接口
+└── assets/        全部运行时数据，编译时嵌入固件
+    ├── banner.json / recommend.json / ordinary.json   列表响应
+    ├── detail.json                                    详情响应模板
+    ├── ovdash.apk                                     下发的 APK
+    ├── placeholder.png                                1×1 占位图
+    └── chain.pem / leaf.key.pem                        证书链与私钥
+```
+
+**资源与代码的耦合**：`main/CMakeLists.txt` 里的 `EMBED_FILES` / `EMBED_TXTFILES` 决定哪些文件进固件，
+`rules.c` 里用 `_binary_<下划线化的文件名>_start/_end` 引用它们。**改文件名必须同时改这两处**，
+否则符号找不到。
+
+## 四、改数据（最常见的操作）
+
+### 更新 APK
+
+1. 拿到新 APK，用 aapt 读出真实版本号，**不要手抄**：
+
+   ```bash
+   aapt dump badging new.apk | grep '^package'
+   ```
+
+2. 覆盖 `main/assets/ovdash.apk`
+
+3. 同步三个 JSON 里的四个字段（都要跟着改）：
+
+   ```json
+   "appVersionCode": "<versionCode>",
+   "appVersionName": "<versionName>",
+   "appActualSize":  "<APK 字节数 / 1024，取整>",
+   "appDisplaySize": "<同上>K"
+   ```
+
+   - `detail.json`：在 `data` 对象里
+   - `recommend.json`：在 `data.appList[]` 对应元素里
+   - `ordinary.json`：在 `data.appCategoryList[0].appList[]` 对应元素里
+
+   **注意层级**：这些字段属于「应用条目」，不属于 `data` 顶层，也不属于根对象。
+   放错层级不会报错，但固件里会同时出现新旧两个版本号。
+
+4. 编译 → 烧录 → 车机上确认版本号正确
+
+### 换证书
+
+替换 `chain.pem`（含叶子+中间链）与 `leaf.key.pem`（RSA 私钥），重新编译。
+自签证书车机不认，只能用原厂链签发的。
+
+### 新增第二个应用
+
+需要在四处同时加：`rules.h` 枚举、`rules.c` 的资源与匹配分支、`tls443.c` 的 `switch`、
+以及列表 JSON 里一条新的 AppItem（带自己的 `appId` 和 `appResourceUri`）。
+V0.13 之前做过双应用版本，可参考 git 历史。
+
+## 五、编译与发布
+
+**只认 tag**。普通 push 不触发编译，避免浪费 CI。
+
+```bash
+git tag -a v0.15 -m "说明"
+git push origin v0.15     # 或推 foresh，钩子会同步
+```
+
+CI（GitHub Actions）做的事：
+
+```
+checkout → touch main/assets/* → idf.py build → 收集 bin → 合并单文件镜像 → 算 sha256 → 建 release
+```
+
+产物：`esp32-mg4-full.bin`（单文件，烧到 0x0 即可）+ 三个分体 bin + `SHA256SUMS`。
+
+本地编译（需要 ESP-IDF v5.2）：
+
+```bash
+idf.py set-target esp32s3
+idf.py build
+python3 tools/merge_bins.py build
+```
+
+## 六、烧录
+
+```bash
+esptool -c esp32s3 -p /dev/cu.usbmodem* -b 460800 \
+  write-flash --flash-mode dio --flash-freq 80m --flash-size 8MB \
+  0x0 esp32-mg4-full.bin
+```
+
+烧前务必确认镜像内容正确：
+
+```bash
+strings esp32-mg4-full.bin | grep -o '"appVersionName":"[^"]*"' | sort -u
+```
+
+**必须只有当前版本**。多出旧版本号说明 JSON 里有残留字段。
+
+## 七、调试
+
+**串口**（USB-Serial/JTAG，不需要额外转接板）：
+
+```bash
+bash tools/serial-log.sh 30        # 读 30 秒
+bash tools/serial-watch.sh         # 后台常驻，写 logs/esp32-serial.log
+```
+
+**打开串口时不要拉 DTR/RTS**——板子上的 DTR 接了 EN，拉低会把芯片按在复位状态，
+表现就是「怎么都没有日志」。`tools/serial_watch.py` 已经处理了这点。
+
+**商店侧日志**（车机 adb 可达时）：
+
+```bash
+adb logcat -d | grep -iE "PackageInstaller|INSTALL_FAILED|okdownload|appstore"
+```
+
+能直接看到下载进度、安装失败原因。
+
+## 八、踩过的坑（都踩实了）
+
+### 1. EMBED 数据不更新
+
+改了 `main/assets/*.json`，CI 编译出来的镜像还是旧内容。
+原因：ESP-IDF 的 `EMBED_*` 按 mtime 判断是否重新生成，`git checkout` 出来的文件 mtime 统一，
+被判为「未改动」。
+
+**已在 workflow 里加 `touch main/assets/*`**，新增资源或改名时记得这块没有遗漏。
+
+### 2. 资源被链接器丢弃
+
+`EMBED_FILES` 里写了文件，但代码里没引用对应符号 → `--gc-sections` 把它当死代码丢掉，
+固件体积不变，运行时下发 0 字节。
+
+**特征**：商店下载进度一直是 0，随后报 `FileNotFoundException`。
+`rules_init()` 里的启动日志会打印各资源长度，为 0 就是没接上。
+
+### 3. 共享 TLS 上下文被并发污染
+
+早期版本所有连接共用一份 `mbedtls_ssl_config` + `mbedtls_pk_context`，
+并发握手时 RSA 上下文互相覆盖，`mbedtls_pk_sign()` 自检失败，报 `-0x4380`。
+
+**现在每个连接独立创建 config + pk_context**，证书链 `s_crt` 只读可共享，
+drbg 用互斥锁 `locked_rng` 保护。改这块时别退回去。
+
+### 4. 内部 RAM 不够
+
+512KB 内部 RAM 被 Wi-Fi + 6 个 TLS 任务栈 + TLS 上下文吃光，
+RSA 大数运算 `BIGNUM - Memory allocation failed`。
+
+**现在 `CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y`，mbedTLS 堆走 8MB PSRAM**。
+
+### 5. IPv6 绕过
+
+车机拿到 IPv6 默认路由后会绕过 pf/rdr。ESP32 这边靠 **DHCP 只下发 IPv4、不发 RA** 规避，
+`CONFIG_LWIP_IPV6` 保持关闭。不要打开。
+
+### 6. 后台应用重试风暴
+
+无上行时百度地图的 DoH 会以 20 连接/秒 重试。不加限制会把任务栈打光。
+
+**`tls443.c` 有并发闸 `TLS_MAX_CONN = 6`**，超出直接关连接。
+
+### 7. 80 端口必须回 204
+
+车机的联网探测是 `http://204.z-onesoft.com/`（80 端口）。
+80 不可用 → 探测失败 → `VALIDATED` 撤销 → 流量整体切 4G → 商店零请求。
+
+## 九、约束
+
+| 项 | 要求 |
+|---|---|
+| Flash | ≥ 8MB（配置按 8MB，实测板子是 16MB） |
+| PSRAM | 8MB Octal，必需 |
+| 芯片 | ESP32-S3（mbedTLS 需要硬件加速支持） |
+| 证书 | 仅对未更新信任库的车机有效 |
+| 适用范围 | 仅本人车辆，仅供技术研究 |
+
+## 十、上游与参考
+
+- 规则模型来自 [MG4-Playground/MG4-APK-Injector](https://github.com/MG4-Playground/MG4-APK-Injector)
+  （Windows 版，Python 代理 + 移动热点）。`store_rules.json` 的 serve/patch 结构、
+  多 SAN 证书不按 SNI 切换 context、detail 的 appId 动态回填，都是沿用它的设计。
+- 本固件把形态换成了「ESP32 自身作为 AP」，省掉宿主机的 hosts 劫持与 U 形转发。

@@ -74,12 +74,7 @@ esptool -c esp32s3 -p /dev/cu.usbmodem* -b 460800 \
 
 1. ESP32 上电，等待约 5 秒，Wi-Fi 列表中出现 **`MG4-AP`**
 2. 车机连接 `MG4-AP`，密码 **`mg4inject`**
-3. 打开应用商店，首页有两项，按需安装：
-
-   | 应用 | 版本 | 大小 | 说明 |
-   |---|---|---|---|
-   | **悬浮仪表盘** | `ov.dash` 1.5.0 | 97K | 在主副屏展示行车信息悬浮窗 |
-   | **德赛无线ADB** | `com.desay.xadb` 2.2.11 | 474K | 开启无线调试，供后续扫码安装其他 APK |
+3. 打开应用商店，首页第一项就是 **悬浮仪表盘**（`ov.dash` 2.0.3，141K），点击安装
 
 4. 装完断开 `MG4-AP`，连回正常网络即可使用
 
@@ -129,7 +124,7 @@ esp32-mg4/
 │   ├── http80.c        TCP 80 一律回 204
 │   ├── tls443.c        TCP 443：SNI 分流 + HTTP 应答 + TLS
 │   ├── rules.c         域名/路径匹配、JSON 模板、资源 blob
-│   └── assets/         5 个 JSON + 2 个 APK + 占位图 + 证书链/私钥
+│   └── assets/         4 个 JSON + 1 个 APK + 占位图 + 证书链/私钥
 ├── tools/              构建与运维脚本
 ├── sdkconfig.defaults  目标配置
 ├── partitions.csv      分区表（app 6MB）
