@@ -8,3 +8,5 @@ dist/
 logs/
 .DS_Store
 dist4/
+distc3/
+build-c3/

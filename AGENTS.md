@@ -295,3 +295,82 @@ RSA 大数运算 `BIGNUM - Memory allocation failed`。
   （Windows 版，Python 代理 + 移动热点）。`store_rules.json` 的 serve/patch 结构、
   多 SAN 证书不按 SNI 切换 context、detail 的 appId 动态回填，都是沿用它的设计。
 - 本固件把形态换成了「ESP32 自身作为 AP」，省掉宿主机的 hosts 劫持与 U 形转发。
+
+## 十一、ESP32-C3 支持（本分支，未验证）
+
+⚠️ **本分支的 C3 支持没有完成硬件验证**，不要合并回 main，除非你手上有能正常发射的 C3 板子。
+
+### 实测硬件
+
+```
+ESP32-C3 (QFN32) rev v0.4
+Features: Wi-Fi, BT5, Single Core, 160MHz, Embedded Flash 4MB (XMC)
+PSRAM: 无
+MAC: 8c:45:98:d9:9f:60
+```
+
+### 配置差异
+
+| 项 | S3（main） | C3（本分支） |
+|---|---|---|
+| `sdkconfig` | `sdkconfig.defaults` / `sdkconfig.4mb` | **`sdkconfig.c3`** |
+| Flash 模式 | QIO | **DIO**（见坑 1） |
+| PSRAM | 8MB Octal / 2MB Quad | **无**，相关配置全删 |
+| SSL IN 缓冲 | 8192 | **2048** |
+| LWIP socket | 16 | **8** |
+| TLS 并发 | 6 | **2**（`tls443.c` 里条件编译） |
+| CPU | 240MHz | **160MHz** |
+
+### 踩过的两个坑
+
+**坑 1：Flash 模式必须 DIO**
+
+`sdkconfig.c3` 从 `sdkconfig.defaults` 复制时把 `CONFIG_ESPTOOLPY_FLASHMODE_QIO` 一起带了过来。
+C3 这颗 XMC flash 不认 QIO 时序，bootloader 读指令拿到垃圾数据，
+表现是启动即 `Guru Meditation Error: Load access fault`，`MTVAL` 是个未映射地址（如 `0x60ffe01c`）。
+改成 `CONFIG_ESPTOOLPY_FLASHMODE_DIO=y` 后 bootloader 正常。
+
+注意 **esptool 烧录时的 `--flash-mode dio` 改不了这个** —— 那只影响写入过程，
+bootloader 内部读 flash 用的是编译进去的配置。
+
+**坑 2：IDF v5.2 跑不了 rev v0.4**
+
+同一个镜像：
+- CI 用 `espressif/idf:v5.2` 编出来的 → 启动后 panic（同一个 unmapped address）
+- 本地用 `esp-idf-v5.5.2` 编出来的 → 正常启动到 `AP 已启动`
+
+v5.2 发布时 C3 rev v0.4 还没定型，底层 ROM 调用约定变了。**C3 变体必须用 v5.5.2 或更高。**
+
+### 未验证的部分
+
+**射频发射**。这块测试板的表现：
+
+```
+接收   正常，扫描到 SHBootDry 的 RSSI -26 dBm
+发射   异常
+       · softAP 起了、beacon 配了、TX power 拉满 20dBm，手机和 Mac 都扫不到
+       · STA 模式连 SHBootDry：auth 有时过、有时不过，assoc 后 4-way 握手超时
+```
+
+已排除：配置、信道（1 和 6 都试过）、RF 校准（重新校准过）、发射功率（`esp_wifi_set_max_tx_power(80)` 返回 ok、`get` 读回 80）。
+PCB 贴片天线的匹配网络或发射通路大概率有硬件故障。
+
+### 拿到好板子后怎么验证
+
+1. 烧 `esp32-mg4-full-c3.bin`（或本地 `idf.py -B build-c3 -DSDKCONFIG_DEFAULTS="sdkconfig.c3" build`）
+2. 串口看到 `AP 已启动` 后，用手机扫 `MG4-AP`
+3. 扫得到 → 再验证车机装机，重点看 TLS 握手耗时（单核 160MHz 无硬件加速，预计 1-3 秒）
+4. 全通过再 `git checkout main && git merge feat/c3-support`
+
+### 本地编译 C3（需要 IDF v5.5.2）
+
+```bash
+export IDF_TOOLS_PATH=/Users/kicer/workspace/esp32/espressif     # 按实际路径
+. /Users/kicer/workspace/esp32/esp-idf-v5.5.2/export.sh
+idf.py -B build-c3 -DSDKCONFIG_DEFAULTS="sdkconfig.c3" set-target esp32c3
+idf.py -B build-c3 build
+```
+
+注意 `-B build-c3` 用独立构建目录，别污染 S3 的 `build/`。
+
+---
