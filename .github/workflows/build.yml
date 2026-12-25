@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: espressif/idf:v5.2
+    container: espressif/idf:v5.5.2
     steps:
       - uses: actions/checkout@v4
 
